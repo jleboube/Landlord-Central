@@ -1,0 +1,687 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==================== AUTH MODELS ====================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  emailVerified DateTime?
+  name          String?
+  password      String?
+  image         String?
+  phone         String?
+  primaryAddress String?
+  primaryLat    Float?
+  primaryLng    Float?
+  role          UserRole  @default(OWNER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  properties    Property[]
+  tenants       Tenant[]
+  maintenanceTasks MaintenanceTask[]
+  invoices      Invoice[]
+  notifications Notification[]
+  savedSearches SavedSearch[]
+  chartOfAccounts ChartOfAccount[]
+  journalEntries JournalEntry[]
+  accountingTransactions AccountingTransaction[]
+  expenseCategories ExpenseCategory[]
+  expenses      Expense[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+}
+
+// ==================== PROPERTY MODELS ====================
+
+model Property {
+  id              String        @id @default(cuid())
+  userId          String
+  name            String?
+  address         String
+  city            String
+  state           String
+  zipCode         String
+  country         String        @default("USA")
+  latitude        Float?
+  longitude       Float?
+  unitType        PropertyType
+  squareFootage   Int?
+  bedrooms        Int?
+  bathrooms       Float?
+  yearBuilt       Int?
+  purchasePrice   Float?
+  purchaseDate    DateTime?
+  monthlyRent     Float?
+  status          PropertyStatus @default(VACANT)
+  description     String?       @db.Text
+  amenities       String[]
+  images          String[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenants         Tenant[]
+  maintenanceTasks MaintenanceTask[]
+  invoices        Invoice[]
+  vacancyListings VacancyListing[]
+  components      PropertyComponent[]
+  accountingTransactions AccountingTransaction[]
+  expenses        Expense[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("properties")
+}
+
+model PropertyComponent {
+  id              String    @id @default(cuid())
+  propertyId      String
+  name            String
+  type            ComponentType
+  brand           String?
+  model           String?
+  installDate     DateTime?
+  warrantyExpiry  DateTime?
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  property        Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  maintenanceTasks MaintenanceTask[]
+
+  @@index([propertyId])
+  @@map("property_components")
+}
+
+enum PropertyType {
+  SINGLE_FAMILY
+  MULTI_FAMILY
+  APARTMENT
+  CONDO
+  TOWNHOUSE
+  DUPLEX
+  TRIPLEX
+  FOURPLEX
+  COMMERCIAL
+  OTHER
+}
+
+enum PropertyStatus {
+  OCCUPIED
+  VACANT
+  MAINTENANCE
+  LISTED
+}
+
+enum ComponentType {
+  HVAC
+  WATER_HEATER
+  ROOF
+  PLUMBING
+  ELECTRICAL
+  APPLIANCE
+  FLOORING
+  EXTERIOR
+  LANDSCAPING
+  OTHER
+}
+
+// ==================== TENANT MODELS ====================
+
+model Tenant {
+  id              String    @id @default(cuid())
+  userId          String
+  propertyId      String
+  firstName       String
+  lastName        String
+  email           String
+  phone           String?
+  leaseStart      DateTime
+  leaseEnd        DateTime?
+  monthlyRent     Float
+  securityDeposit Float?
+  status          TenantStatus @default(ACTIVE)
+  emergencyContact String?
+  emergencyPhone  String?
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property        Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  invoices        Invoice[]
+  payments        Payment[]
+
+  @@index([userId])
+  @@index([propertyId])
+  @@map("tenants")
+}
+
+enum TenantStatus {
+  ACTIVE
+  INACTIVE
+  PENDING
+  EVICTED
+}
+
+// ==================== MAINTENANCE MODELS ====================
+
+model MaintenanceTask {
+  id              String    @id @default(cuid())
+  userId          String
+  propertyId      String
+  componentId     String?
+  title           String
+  description     String?   @db.Text
+  type            MaintenanceType
+  priority        Priority  @default(MEDIUM)
+  status          TaskStatus @default(PENDING)
+  scheduledDate   DateTime?
+  completedDate   DateTime?
+  estimatedCost   Float?
+  actualCost      Float?
+  vendor          String?
+  vendorPhone     String?
+  notes           String?   @db.Text
+  recurring       Boolean   @default(false)
+  recurrenceRule  String?
+  nextDueDate     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property        Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  component       PropertyComponent? @relation(fields: [componentId], references: [id], onDelete: SetNull)
+  reminders       Reminder[]
+
+  @@index([userId])
+  @@index([propertyId])
+  @@index([status])
+  @@index([scheduledDate])
+  @@map("maintenance_tasks")
+}
+
+model Reminder {
+  id              String    @id @default(cuid())
+  taskId          String
+  reminderDate    DateTime
+  reminderType    ReminderType
+  sent            Boolean   @default(false)
+  sentAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  task            MaintenanceTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([reminderDate])
+  @@map("reminders")
+}
+
+enum MaintenanceType {
+  ROUTINE
+  PREVENTIVE
+  EMERGENCY
+  REPAIR
+  UPGRADE
+  INSPECTION
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  PENDING
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum ReminderType {
+  EMAIL
+  SMS
+  BOTH
+}
+
+// ==================== BILLING MODELS ====================
+
+model Invoice {
+  id              String    @id @default(cuid())
+  userId          String
+  propertyId      String
+  tenantId        String
+  invoiceNumber   String    @unique
+  amount          Float
+  dueDate         DateTime
+  status          InvoiceStatus @default(PENDING)
+  type            InvoiceType @default(RENT)
+  description     String?
+  lateFee         Float?
+  lateFeeApplied  Boolean   @default(false)
+  paidAmount      Float     @default(0)
+  paidAt          DateTime?
+  sentAt          DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property        Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  payments        Payment[]
+
+  @@index([userId])
+  @@index([propertyId])
+  @@index([tenantId])
+  @@index([status])
+  @@index([dueDate])
+  @@map("invoices")
+}
+
+model Payment {
+  id              String    @id @default(cuid())
+  invoiceId       String
+  tenantId        String
+  amount          Float
+  paymentMethod   PaymentMethod
+  transactionId   String?
+  stripePaymentId String?
+  status          PaymentStatus @default(PENDING)
+  paidAt          DateTime?
+  notes           String?
+  createdAt       DateTime  @default(now())
+
+  invoice         Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@index([tenantId])
+  @@map("payments")
+}
+
+enum InvoiceStatus {
+  PENDING
+  SENT
+  PARTIAL
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum InvoiceType {
+  RENT
+  SECURITY_DEPOSIT
+  LATE_FEE
+  MAINTENANCE
+  UTILITY
+  OTHER
+}
+
+enum PaymentMethod {
+  CASH
+  CHECK
+  BANK_TRANSFER
+  CREDIT_CARD
+  STRIPE
+  PAYPAL
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+// ==================== VACANCY MODELS ====================
+
+model VacancyListing {
+  id              String    @id @default(cuid())
+  propertyId      String
+  title           String
+  description     String    @db.Text
+  rentAmount      Float
+  depositAmount   Float?
+  availableDate   DateTime
+  petPolicy       String?
+  utilities       String[]
+  leaseTerms      String?
+  platform        ListingPlatform
+  externalId      String?
+  externalUrl     String?
+  status          ListingStatus @default(DRAFT)
+  views           Int       @default(0)
+  inquiries       Int       @default(0)
+  publishedAt     DateTime?
+  expiresAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  property        Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@index([status])
+  @@map("vacancy_listings")
+}
+
+enum ListingPlatform {
+  INTERNAL
+  ZILLOW
+  CRAIGSLIST
+  APARTMENTS_COM
+  TRULIA
+  REALTOR_COM
+  FACEBOOK
+  OTHER
+}
+
+enum ListingStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  EXPIRED
+  FILLED
+}
+
+// ==================== INVESTMENT FEED MODELS ====================
+
+model SavedSearch {
+  id              String    @id @default(cuid())
+  userId          String
+  name            String
+  centerLat       Float
+  centerLng       Float
+  radiusMiles     Int       @default(50)
+  minPrice        Float?
+  maxPrice        Float?
+  propertyTypes   PropertyType[]
+  minBedrooms     Int?
+  minBathrooms    Float?
+  nearUniversity  Boolean   @default(false)
+  nearHospital    Boolean   @default(false)
+  nearCommercial  Boolean   @default(false)
+  alertEnabled    Boolean   @default(true)
+  lastSearchedAt  DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  savedProperties SavedProperty[]
+
+  @@index([userId])
+  @@map("saved_searches")
+}
+
+model SavedProperty {
+  id              String    @id @default(cuid())
+  searchId        String
+  externalId      String
+  source          String
+  address         String
+  city            String
+  state           String
+  zipCode         String
+  latitude        Float?
+  longitude       Float?
+  price           Float?
+  bedrooms        Int?
+  bathrooms       Float?
+  squareFootage   Int?
+  propertyType    String?
+  listingUrl      String?
+  imageUrl        String?
+  estimatedRent   Float?
+  rentalYield     Float?
+  notes           String?   @db.Text
+  isFavorite      Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+
+  search          SavedSearch @relation(fields: [searchId], references: [id], onDelete: Cascade)
+
+  @@unique([searchId, externalId])
+  @@index([searchId])
+  @@map("saved_properties")
+}
+
+// ==================== NOTIFICATION MODEL ====================
+
+model Notification {
+  id              String    @id @default(cuid())
+  userId          String
+  type            NotificationType
+  title           String
+  message         String    @db.Text
+  read            Boolean   @default(false)
+  actionUrl       String?
+  createdAt       DateTime  @default(now())
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([read])
+  @@map("notifications")
+}
+
+enum NotificationType {
+  MAINTENANCE_DUE
+  MAINTENANCE_OVERDUE
+  RENT_DUE
+  RENT_OVERDUE
+  PAYMENT_RECEIVED
+  LEASE_EXPIRING
+  NEW_INQUIRY
+  INVESTMENT_ALERT
+  SYSTEM
+}
+
+// ==================== ACCOUNTING MODELS ====================
+
+model ChartOfAccount {
+  id              String    @id @default(cuid())
+  userId          String
+  code            String
+  name            String
+  type            AccountType
+  subType         String?
+  description     String?
+  parentId        String?
+  isActive        Boolean   @default(true)
+  isSystemAccount Boolean   @default(false)
+  balance         Float     @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent          ChartOfAccount? @relation("AccountHierarchy", fields: [parentId], references: [id])
+  children        ChartOfAccount[] @relation("AccountHierarchy")
+  debitEntries    JournalEntry[] @relation("DebitAccount")
+  creditEntries   JournalEntry[] @relation("CreditAccount")
+  expenses        Expense[]
+
+  @@unique([userId, code])
+  @@index([userId])
+  @@index([type])
+  @@map("chart_of_accounts")
+}
+
+model JournalEntry {
+  id              String    @id @default(cuid())
+  userId          String
+  transactionId   String
+  debitAccountId  String
+  creditAccountId String
+  amount          Float
+  description     String?
+  date            DateTime
+  createdAt       DateTime  @default(now())
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction     AccountingTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  debitAccount    ChartOfAccount @relation("DebitAccount", fields: [debitAccountId], references: [id])
+  creditAccount   ChartOfAccount @relation("CreditAccount", fields: [creditAccountId], references: [id])
+
+  @@index([userId])
+  @@index([transactionId])
+  @@index([date])
+  @@map("journal_entries")
+}
+
+model AccountingTransaction {
+  id              String    @id @default(cuid())
+  userId          String
+  propertyId      String?
+  referenceNumber String?
+  type            TransactionType
+  description     String
+  date            DateTime
+  totalAmount     Float
+  status          TransactionStatus @default(POSTED)
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property        Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  entries         JournalEntry[]
+
+  @@index([userId])
+  @@index([propertyId])
+  @@index([date])
+  @@index([type])
+  @@map("accounting_transactions")
+}
+
+model ExpenseCategory {
+  id              String    @id @default(cuid())
+  userId          String
+  name            String
+  description     String?
+  color           String?
+  icon            String?
+  parentId        String?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent          ExpenseCategory? @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children        ExpenseCategory[] @relation("CategoryHierarchy")
+  expenses        Expense[]
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("expense_categories")
+}
+
+model Expense {
+  id              String    @id @default(cuid())
+  userId          String
+  propertyId      String?
+  categoryId      String
+  accountId       String?
+  vendorName      String?
+  description     String
+  amount          Float
+  date            DateTime
+  receiptUrl      String?
+  isRecurring     Boolean   @default(false)
+  recurrenceRule  String?
+  taxDeductible   Boolean   @default(false)
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property        Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  category        ExpenseCategory @relation(fields: [categoryId], references: [id])
+  account         ChartOfAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([propertyId])
+  @@index([categoryId])
+  @@index([date])
+  @@map("expenses")
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+  TRANSFER
+  JOURNAL
+  RENT_PAYMENT
+  SECURITY_DEPOSIT
+  MAINTENANCE
+  REFUND
+  OTHER
+}
+
+enum TransactionStatus {
+  DRAFT
+  POSTED
+  VOID
+}

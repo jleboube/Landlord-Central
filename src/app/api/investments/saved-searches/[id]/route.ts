@@ -38,7 +38,7 @@ export async function GET(
   }
 }
 
-export async function PATCH(
+async function updateSearch(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -64,6 +64,8 @@ export async function PATCH(
       where: { id },
       data: {
         name: body.name,
+        centerLat: body.centerLat,
+        centerLng: body.centerLng,
         radiusMiles: body.radiusMiles,
         minPrice: body.minPrice,
         maxPrice: body.maxPrice,
@@ -83,6 +85,20 @@ export async function PATCH(
       { status: 500 }
     )
   }
+}
+
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  return updateSearch(request, context)
+}
+
+export async function PUT(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  return updateSearch(request, context)
 }
 
 export async function DELETE(

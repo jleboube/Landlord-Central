@@ -54,13 +54,20 @@ export default function SettingsPage() {
         body: JSON.stringify(data),
       })
 
+      const result = await response.json()
+
       if (!response.ok) {
-        throw new Error('Failed to update settings')
+        throw new Error(result.error || 'Failed to update settings')
       }
 
       // Update session
       await update({ name: data.name })
-      setMessage({ type: 'success', text: 'Settings updated successfully' })
+
+      // Show success with coordinates info
+      const latLng = result.primaryLat && result.primaryLng
+        ? ` (${result.primaryLat.toFixed(4)}, ${result.primaryLng.toFixed(4)})`
+        : ' (coordinates not found)'
+      setMessage({ type: 'success', text: `Settings updated successfully${latLng}` })
     } catch {
       setMessage({ type: 'error', text: 'Failed to update settings' })
     } finally {

@@ -1,6 +1,22 @@
+<div align="center">
+
 # RentalAdmin - Property Management Web Application
 
-A comprehensive web-based platform for rental property owners to streamline management tasks. Built with Next.js 14, TypeScript, PostgreSQL, and Docker.
+![Next.js](https://img.shields.io/badge/Next.js-000000?logo=nextdotjs&logoColor=fff)
+![React](https://img.shields.io/badge/React-61DAFB?logo=react&logoColor=000)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=fff)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=fff)
+![Prisma](https://img.shields.io/badge/Prisma-2D3748?logo=prisma&logoColor=fff)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=fff)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss&logoColor=fff)
+
+[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/muscl3n3rd)
+
+A comprehensive web-based platform for rental property owners to streamline management tasks. Built with Next.js 16, TypeScript, PostgreSQL, and Docker.
+
+[Features](#features) • [Tech Stack](#tech-stack) • [Quick Start](#getting-started) • [API Docs](#api-routes)
+
+</div>
 
 ## Features
 
@@ -178,5 +194,7 @@ This project is proprietary and confidential.
 Joe LeBoube
 
 ---
+
+[![LinkedIn](https://custom-icon-badges.demolab.com/badge/LinkedIn-0A66C2?logo=linkedin-white&logoColor=fff)](https://linkedin.com/in/joe-leboube)
 
 Built with Next.js and deployed with Docker.

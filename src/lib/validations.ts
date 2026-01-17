@@ -78,9 +78,37 @@ export const maintenanceTaskSchema = z.object({
   estimatedCost: z.number().optional(),
   vendor: z.string().optional(),
   vendorPhone: z.string().optional(),
+  // Recurring task fields
   recurring: z.boolean().optional(),
-  recurrenceRule: z.string().optional(),
-})
+  recurrenceInterval: z.number().min(1).optional(),
+  recurrenceUnit: z.enum(['DAYS', 'WEEKS', 'MONTHS', 'YEARS']).optional(),
+  costType: z.enum(['PER_OCCURRENCE', 'TOTAL']).optional(),
+  totalBudget: z.number().optional(),
+}).refine(
+  (data) => {
+    // If recurring is true, recurrenceInterval and recurrenceUnit are required
+    if (data.recurring) {
+      return data.recurrenceInterval && data.recurrenceUnit
+    }
+    return true
+  },
+  {
+    message: 'Recurrence interval and unit are required for recurring tasks',
+    path: ['recurrenceInterval'],
+  }
+).refine(
+  (data) => {
+    // If costType is TOTAL, totalBudget is required
+    if (data.costType === 'TOTAL') {
+      return data.totalBudget !== undefined && data.totalBudget > 0
+    }
+    return true
+  },
+  {
+    message: 'Total budget is required when cost type is set to total',
+    path: ['totalBudget'],
+  }
+)
 
 export const invoiceSchema = z.object({
   propertyId: z.string().min(1, 'Property is required'),

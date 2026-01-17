@@ -237,8 +237,14 @@ model MaintenanceTask {
   vendorPhone     String?
   notes           String?   @db.Text
   recurring       Boolean   @default(false)
-  recurrenceRule  String?
+  recurrenceRule  String?   // Format: "FREQ=MONTHLY;INTERVAL=3" for every 3 months
+  recurrenceInterval Int?   // Simplified: number of units (e.g., 3 for "every 3 months")
+  recurrenceUnit  RecurrenceUnit? // DAYS, WEEKS, MONTHS, YEARS
+  costType        CostType  @default(PER_OCCURRENCE) // Whether cost is per occurrence or total budget
+  totalBudget     Float?    // Total budget for all occurrences (if costType = TOTAL)
+  completedCount  Int       @default(0) // Number of times this recurring task has been completed
   nextDueDate     DateTime?
+  parentTaskId    String?   // Links recurring instances to parent task
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -246,11 +252,15 @@ model MaintenanceTask {
   property        Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   component       PropertyComponent? @relation(fields: [componentId], references: [id], onDelete: SetNull)
   reminders       Reminder[]
+  parentTask      MaintenanceTask? @relation("RecurringInstances", fields: [parentTaskId], references: [id], onDelete: SetNull)
+  childTasks      MaintenanceTask[] @relation("RecurringInstances")
 
   @@index([userId])
   @@index([propertyId])
   @@index([status])
   @@index([scheduledDate])
+  @@index([parentTaskId])
+  @@index([nextDueDate])
   @@map("maintenance_tasks")
 }
 
@@ -298,6 +308,18 @@ enum ReminderType {
   EMAIL
   SMS
   BOTH
+}
+
+enum RecurrenceUnit {
+  DAYS
+  WEEKS
+  MONTHS
+  YEARS
+}
+
+enum CostType {
+  PER_OCCURRENCE  // Cost applies to each occurrence
+  TOTAL           // Cost is total budget for all occurrences
 }
 
 // ==================== BILLING MODELS ====================

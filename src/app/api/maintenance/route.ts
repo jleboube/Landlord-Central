@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import prisma from '@/lib/db'
 import { maintenanceTaskSchema } from '@/lib/validations'
+import { calculateNextDueDate } from '@/lib/recurring-tasks'
 
 export async function GET() {
   try {
@@ -51,10 +52,44 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Property not found' }, { status: 404 })
     }
 
+    // Calculate next due date for recurring tasks
+    let nextDueDate: Date | null = null
+    let recurrenceRule: string | null = null
+
+    if (validatedData.recurring && validatedData.recurrenceInterval && validatedData.recurrenceUnit) {
+      const startDate = validatedData.scheduledDate
+        ? new Date(validatedData.scheduledDate)
+        : new Date()
+
+      nextDueDate = calculateNextDueDate(
+        startDate,
+        validatedData.recurrenceInterval,
+        validatedData.recurrenceUnit
+      )
+
+      // Build RRULE-like string for reference
+      recurrenceRule = `FREQ=${validatedData.recurrenceUnit};INTERVAL=${validatedData.recurrenceInterval}`
+    }
+
     const task = await prisma.maintenanceTask.create({
       data: {
-        ...validatedData,
+        propertyId: validatedData.propertyId,
+        componentId: validatedData.componentId || null,
+        title: validatedData.title,
+        description: validatedData.description || null,
+        type: validatedData.type,
+        priority: validatedData.priority || 'MEDIUM',
         scheduledDate: validatedData.scheduledDate ? new Date(validatedData.scheduledDate) : null,
+        estimatedCost: validatedData.estimatedCost || null,
+        vendor: validatedData.vendor || null,
+        vendorPhone: validatedData.vendorPhone || null,
+        recurring: validatedData.recurring || false,
+        recurrenceInterval: validatedData.recurrenceInterval || null,
+        recurrenceUnit: validatedData.recurrenceUnit || null,
+        recurrenceRule,
+        costType: validatedData.costType || 'PER_OCCURRENCE',
+        totalBudget: validatedData.totalBudget || null,
+        nextDueDate,
         userId: session.user.id,
         status: validatedData.scheduledDate ? 'SCHEDULED' : 'PENDING',
       },

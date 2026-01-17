@@ -2,7 +2,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import prisma from '@/lib/db'
 import Link from 'next/link'
-import { Plus, Wrench, Calendar, AlertTriangle, CheckCircle } from 'lucide-react'
+import { Plus, Wrench, Calendar, AlertTriangle, CheckCircle, RefreshCw, DollarSign } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -15,9 +15,14 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { formatDate, formatCurrency, getStatusColor } from '@/lib/utils'
+import {
+  formatRecurrencePattern,
+  getRecurringTaskCostSummary,
+  getRecurringTaskStatus,
+} from '@/lib/recurring-tasks'
 
 async function getMaintenanceData(userId: string) {
-  const [tasks, stats] = await Promise.all([
+  const [tasks, stats, recurringStats] = await Promise.all([
     prisma.maintenanceTask.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
@@ -31,6 +36,10 @@ async function getMaintenanceData(userId: string) {
       where: { userId },
       _count: true,
     }),
+    prisma.maintenanceTask.aggregate({
+      where: { userId, recurring: true },
+      _count: true,
+    }),
   ])
 
   const statusCounts = {
@@ -38,6 +47,7 @@ async function getMaintenanceData(userId: string) {
     scheduled: 0,
     inProgress: 0,
     completed: 0,
+    recurring: recurringStats._count || 0,
   }
 
   stats.forEach((s) => {
@@ -59,6 +69,20 @@ export default async function MaintenancePage() {
 
   const { tasks, statusCounts } = await getMaintenanceData(session.user.id)
 
+  // Calculate annual recurring costs
+  const annualRecurringCost = tasks
+    .filter((t) => t.recurring && t.recurrenceInterval && t.recurrenceUnit)
+    .reduce((total, task) => {
+      const costSummary = getRecurringTaskCostSummary(
+        task.estimatedCost,
+        task.totalBudget,
+        task.costType as 'PER_OCCURRENCE' | 'TOTAL',
+        task.recurrenceInterval!,
+        task.recurrenceUnit as 'DAYS' | 'WEEKS' | 'MONTHS' | 'YEARS'
+      )
+      return total + (costSummary?.annualCost || 0)
+    }, 0)
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -78,7 +102,7 @@ export default async function MaintenancePage() {
       </div>
 
       {/* Stats */}
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-5">
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
@@ -134,7 +158,52 @@ export default async function MaintenancePage() {
             </div>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-3">
+              <div className="rounded-full bg-purple-100 p-2">
+                <RefreshCw className="h-5 w-5 text-purple-600" />
+              </div>
+              <div>
+                <p className="text-sm text-gray-500">Recurring</p>
+                <p className="text-2xl font-bold">{statusCounts.recurring}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
+
+      {/* Recurring Cost Summary */}
+      {annualRecurringCost > 0 && (
+        <Card className="bg-purple-50 border-purple-200">
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="rounded-full bg-purple-100 p-2">
+                  <DollarSign className="h-5 w-5 text-purple-600" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-purple-800">
+                    Estimated Annual Recurring Maintenance Costs
+                  </p>
+                  <p className="text-xs text-purple-600">
+                    Based on {statusCounts.recurring} recurring task{statusCounts.recurring !== 1 ? 's' : ''}
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-2xl font-bold text-purple-900">
+                  {formatCurrency(annualRecurringCost)}
+                </p>
+                <p className="text-xs text-purple-600">
+                  ~{formatCurrency(annualRecurringCost / 12)}/month
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Tasks table */}
       <Card>
@@ -168,60 +237,128 @@ export default async function MaintenancePage() {
                   <TableHead>Property</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Priority</TableHead>
-                  <TableHead>Scheduled</TableHead>
+                  <TableHead>Schedule</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Cost</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {tasks.map((task) => (
-                  <TableRow key={task.id}>
-                    <TableCell>
-                      <Link
-                        href={`/maintenance/${task.id}`}
-                        className="font-medium hover:text-blue-600"
-                      >
-                        {task.title}
-                      </Link>
-                      {task.component && (
-                        <p className="text-xs text-gray-500">
-                          {task.component.name}
-                        </p>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div>
-                        <p className="text-sm">{task.property.address}</p>
-                        <p className="text-xs text-gray-500">
-                          {task.property.city}
-                        </p>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      {task.type.replace('_', ' ')}
-                    </TableCell>
-                    <TableCell>
-                      <Badge className={getStatusColor(task.priority)}>
-                        {task.priority}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      {task.scheduledDate
-                        ? formatDate(task.scheduledDate)
-                        : '-'}
-                    </TableCell>
-                    <TableCell>
-                      <Badge className={getStatusColor(task.status)}>
-                        {task.status.replace('_', ' ')}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      {task.estimatedCost
-                        ? formatCurrency(task.estimatedCost)
-                        : '-'}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {tasks.map((task) => {
+                  const recurringStatus = task.recurring && task.nextDueDate
+                    ? getRecurringTaskStatus(task.nextDueDate)
+                    : null
+
+                  const costSummary = task.recurring && task.recurrenceInterval && task.recurrenceUnit
+                    ? getRecurringTaskCostSummary(
+                        task.estimatedCost,
+                        task.totalBudget,
+                        task.costType as 'PER_OCCURRENCE' | 'TOTAL',
+                        task.recurrenceInterval,
+                        task.recurrenceUnit as 'DAYS' | 'WEEKS' | 'MONTHS' | 'YEARS'
+                      )
+                    : null
+
+                  return (
+                    <TableRow key={task.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/maintenance/${task.id}`}
+                            className="font-medium hover:text-blue-600"
+                          >
+                            {task.title}
+                          </Link>
+                          {task.recurring && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-800">
+                              <RefreshCw className="h-3 w-3 mr-1" />
+                              Recurring
+                            </span>
+                          )}
+                        </div>
+                        {task.component && (
+                          <p className="text-xs text-gray-500">
+                            {task.component.name}
+                          </p>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <div>
+                          <p className="text-sm">{task.property.address}</p>
+                          <p className="text-xs text-gray-500">
+                            {task.property.city}
+                          </p>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {task.type.replace('_', ' ')}
+                      </TableCell>
+                      <TableCell>
+                        <Badge className={getStatusColor(task.priority)}>
+                          {task.priority}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="text-sm">
+                          {task.recurring && task.recurrenceInterval && task.recurrenceUnit ? (
+                            <div>
+                              <p className="text-purple-700 font-medium">
+                                {formatRecurrencePattern(
+                                  task.recurrenceInterval,
+                                  task.recurrenceUnit as 'DAYS' | 'WEEKS' | 'MONTHS' | 'YEARS'
+                                )}
+                              </p>
+                              {task.nextDueDate && (
+                                <p className={`text-xs ${
+                                  recurringStatus === 'overdue'
+                                    ? 'text-red-600 font-medium'
+                                    : recurringStatus === 'due-today'
+                                    ? 'text-orange-600 font-medium'
+                                    : recurringStatus === 'due-soon'
+                                    ? 'text-yellow-600'
+                                    : 'text-gray-500'
+                                }`}>
+                                  {recurringStatus === 'overdue' && 'Overdue! '}
+                                  {recurringStatus === 'due-today' && 'Due today! '}
+                                  {recurringStatus === 'due-soon' && 'Due soon: '}
+                                  {recurringStatus === 'upcoming' && 'Next: '}
+                                  {formatDate(task.nextDueDate)}
+                                </p>
+                              )}
+                            </div>
+                          ) : task.scheduledDate ? (
+                            formatDate(task.scheduledDate)
+                          ) : (
+                            '-'
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge className={getStatusColor(task.status)}>
+                          {task.status.replace('_', ' ')}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="text-sm">
+                          {costSummary ? (
+                            <div>
+                              <p className="font-medium">
+                                {formatCurrency(costSummary.costPerOccurrence)}
+                                <span className="text-gray-500 font-normal">/ea</span>
+                              </p>
+                              <p className="text-xs text-gray-500">
+                                {formatCurrency(costSummary.annualCost)}/yr
+                              </p>
+                            </div>
+                          ) : task.estimatedCost ? (
+                            formatCurrency(task.estimatedCost)
+                          ) : (
+                            '-'
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
               </TableBody>
             </Table>
           )}

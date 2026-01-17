@@ -1,12 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import prisma from '@/lib/db'
-import {
-  searchAllSources,
-  type SearchCriteria,
-  type PropertyListing,
-} from '@/lib/services/investment-sources'
+import { runAllScrapers, runScrapers, DATA_SOURCES, SearchParams } from '@/lib/scrapers'
 
 export async function POST(request: NextRequest) {
   try {
@@ -18,38 +13,73 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json()
 
-    const criteria: SearchCriteria = {
-      centerLat: body.centerLat,
-      centerLng: body.centerLng,
-      radiusMiles: body.radiusMiles || 50,
-      state: body.state,
-      county: body.county,
-      minPrice: body.minPrice,
-      maxPrice: body.maxPrice,
-      propertyTypes: body.propertyTypes,
-      sources: body.sources,
+    // Validate required parameters
+    if (!body.state) {
+      return NextResponse.json({ error: 'State is required' }, { status: 400 })
     }
 
-    // Validate required fields
-    if (!criteria.centerLat || !criteria.centerLng || !criteria.state) {
-      return NextResponse.json(
-        { error: 'Missing required fields: centerLat, centerLng, and state are required' },
-        { status: 400 }
-      )
+    // Build search parameters - support both old and new formats
+    const searchParams: SearchParams = {
+      state: body.state.toUpperCase(),
+      city: body.city || body.county || undefined,
+      zipCode: body.zipCode || undefined,
+      minPrice: body.minPrice ? parseFloat(body.minPrice) : undefined,
+      maxPrice: body.maxPrice ? parseFloat(body.maxPrice) : undefined,
+      propertyTypes: body.propertyTypes || undefined,
+      radius: body.radiusMiles || body.radius ? parseFloat(body.radiusMiles || body.radius) : undefined,
+      lat: body.centerLat ? parseFloat(body.centerLat) : undefined,
+      lng: body.centerLng ? parseFloat(body.centerLng) : undefined,
     }
 
-    // Search all configured sources
-    const results = await searchAllSources(criteria)
+    console.log(`[Search API] Search request from user ${session.user.id}:`, searchParams)
 
+    // Run scrapers
+    let result
+    if (body.sources && Array.isArray(body.sources) && body.sources.length > 0) {
+      // Run only specified sources
+      result = await runScrapers(searchParams, body.sources)
+    } else {
+      // Run all scrapers
+      result = await runAllScrapers(searchParams)
+    }
+
+    // Return in compatible format
     return NextResponse.json({
-      results,
-      count: results.length,
-      criteria,
+      success: result.success,
+      results: result.properties,
+      count: result.totalProperties,
+      sources: result.sources,
+      criteria: searchParams,
+      duration: result.duration,
+      scrapedAt: result.scrapedAt,
     })
   } catch (error) {
-    console.error('Error searching investment properties:', error)
+    console.error('[Search API] Error:', error)
     return NextResponse.json(
-      { error: 'Failed to search investment properties' },
+      { error: 'Search failed', details: error instanceof Error ? error.message : 'Unknown error' },
+      { status: 500 }
+    )
+  }
+}
+
+// GET endpoint to retrieve available data sources
+export async function GET() {
+  try {
+    const session = await getServerSession(authOptions)
+
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    return NextResponse.json({
+      sources: DATA_SOURCES,
+      total: DATA_SOURCES.length,
+      active: DATA_SOURCES.filter(s => s.status === 'active').length,
+    })
+  } catch (error) {
+    console.error('[Search API] Error getting sources:', error)
+    return NextResponse.json(
+      { error: 'Failed to get data sources' },
       { status: 500 }
     )
   }

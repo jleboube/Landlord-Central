@@ -52,3 +52,5 @@ TASKS.md
 next-env.d.ts
 
 /src/generated/prisma
+# Files blocked by secret scanner - DO NOT REMOVE
+docker-compose.yml
